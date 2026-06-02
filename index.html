@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CLUB // SWARM CORE v1.0</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:        #050a0e;
+    --panel:     #0a1520;
+    --border:    #1a3a4a;
+    --accent:    #00e5ff;
+    --accent2:   #ff6b35;
+    --green:     #00ff88;
+    --red:       #ff2255;
+    --yellow:    #ffd700;
+    --text:      #c8e8f0;
+    --dim:       #3a6070;
+    --font-mono: 'Share Tech Mono', monospace;
+    --font-hud:  'Orbitron', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,229,255,0.015) 2px, rgba(0,229,255,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ─── HEADER ─── */
+  #header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--accent);
+    box-shadow: 0 0 20px rgba(0,229,255,0.15);
+  }
+
+  #header h1 {
+    font-family: var(--font-hud);
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-shadow: 0 0 15px var(--accent);
+  }
+
+  #header h1 span { color: var(--accent2); }
+
+  .hud-stats {
+    display: flex; gap: 30px;
+  }
+  .hud-stat { text-align: center; }
+  .hud-stat .label { font-size: 9px; color: var(--dim); letter-spacing: 2px; }
+  .hud-stat .value {
+    font-family: var(--font-hud);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .hud-stat .value.cash    { color: var(--green); }
+  .hud-stat .value.rep     { color: var(--accent); }
+  .hud-stat .value.risk    { color: var(--red); }
+
+  /* ─── MAIN GRID ─── */
+  #main {
+    display: grid;
+    grid-template-columns: 1fr 280px 320px;
+    grid-template-rows: auto 1fr;
+    gap: 8px;
+    padding: 8px;
+    height: calc(100vh - 53px);
+  }
+
+  /* ─── ROOM GRID (top-left, spans 2 rows) ─── */
+  #rooms-grid {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .room-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+    cursor: pointer;
+  }
+
+  .room-card:hover { border-color: var(--accent); }
+  .room-card.alert { border-color: var(--red); animation: pulse-red 1s infinite; }
+  .room-card.busy  { border-color: var(--yellow); }
+
+  @keyframes pulse-red {
+    0%,100% { box-shadow: 0 0 0 rgba(255,34,85,0); }
+    50%      { box-shadow: 0 0 12px rgba(255,34,85,0.5); }
+  }
+
+  .room-card .room-name {
+    font-family: var(--font-hud);
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  .room-card .room-id {
+    position: absolute; top: 8px; right: 10px;
+    font-size: 9px; color: var(--dim);
+  }
+
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .bar-label { font-size: 9px; color: var(--dim); width: 60px; }
+  .bar-track {
+    flex: 1; height: 6px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%; border-radius: 3px;
+    transition: width 0.6s ease;
+  }
+  .bar-fill.stress  { background: linear-gradient(90deg, var(--green), var(--yellow), var(--red)); }
+  .bar-fill.occ     { background: var(--accent); opacity: 0.7; }
+  .bar-val { font-size: 9px; width: 28px; text-align: right; }
+
+  .room-revenue {
+    margin-top: 6px;
+    font-family: var(--font-hud);
+    font-size: 11px;
+    color: var(--green);
+  }
+  .room-revenue span { font-size: 9px; color: var(--dim); }
+
+  /* Node dots in room */
+  .node-dots {
+    display: flex; flex-wrap: wrap; gap: 3px;
+    margin-top: 8px;
+  }
+  .ndot {
+    width: 7px; height: 7px; border-radius: 50%;
+    transition: background 0.4s;
+  }
+  .ndot.regular  { background: var(--accent); opacity: 0.7; }
+  .ndot.premium  { background: var(--yellow); }
+  .ndot.competitor { background: var(--accent2); }
+  .ndot.inspector { background: var(--red); }
+
+  /* ─── RADAR ─── */
+  #radar-panel {
+    grid-column: 2;
+    grid-row: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+  }
+  .panel-title {
+    font-family: var(--font-hud);
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--dim);
+    margin-bottom: 8px;
+  }
+
+  #radar-canvas {
+    width: 100%;
+    aspect-ratio: 1;
+    display: block;
+  }
+
+  /* ─── NODE LIST ─── */
+  #node-panel {
+    grid-column: 2;
+    grid-row: 2;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+    overflow-y: auto;
+  }
+
+  .node-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    font-size: 10px;
+  }
+  .node-row .nfaction {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  }
+  .node-row .nname { flex: 1; color: var(--text); }
+  .node-row .nloc  { font-size: 9px; color: var(--dim); width: 55px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node-row .nstress {
+    font-size: 9px; width: 28px; text-align: right;
+  }
+  .nstress.low  { color: var(--green); }
+  .nstress.mid  { color: var(--yellow); }
+  .nstress.high { color: var(--red); }
+
+  /* ─── OPS PANEL ─── */
+  #ops-panel {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+  }
+
+  .ops-set { border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+  .ops-set-header {
+    background: rgba(0,229,255,0.05);
+    padding: 6px 10px;
+    font-family: var(--font-hud);
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    user-select: none;
+  }
+  .ops-set-header:hover { background: rgba(0,229,255,0.1); }
+  .ops-set-body { padding: 4px; display: flex; flex-direction: column; gap: 4px; }
+  .ops-set-body.collapsed { display: none; }
+
+  .op-btn {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 7px 10px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .op-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: rgba(0,229,255,0.07);
+    color: var(--accent);
+  }
+  .op-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .op-btn .op-name { font-weight: bold; font-size: 10px; }
+  .op-btn .op-desc { font-size: 9px; color: var(--dim); }
+  .op-btn .op-cost { font-size: 9px; color: var(--accent2); }
+
+  /* Room select for ops */
+  .op-room-select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 4px 6px;
+    border-radius: 3px;
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  /* ─── LOG ─── */
+  #log-panel {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    height: 110px;
+    background: rgba(5,10,14,0.95);
+    border-top: 1px solid var(--accent);
+    padding: 8px 12px;
+    overflow-y: auto;
+    z-index: 100;
+  }
+
+  .log-line {
+    font-size: 10px;
+    padding: 1px 0;
+    line-height: 1.5;
+    border-bottom: 1px solid rgba(255,255,255,0.02);
+  }
+  .log-line.event   { color: var(--accent); }
+  .log-line.alert   { color: var(--red); }
+  .log-line.success { color: var(--green); }
+  .log-line.info    { color: var(--dim); }
+
+  /* ─── LOADING OVERLAY ─── */
+  #loading {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(5,10,14,0.8);
+    z-index: 9000;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+  }
+  #loading.active { display: flex; }
+  #loading .spin {
+    width: 40px; height: 40px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  #loading p {
+    font-family: var(--font-hud);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 3px;
+    animation: blink 1s infinite;
+  }
+  @keyframes spin  { to { transform: rotate(360deg); } }
+  @keyframes blink { 50% { opacity: 0.3; } }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+  <h1>CLUB <span>//</span> SWARM CORE <span style="font-size:11px;color:var(--dim)">v1.0</span></h1>
+  <div class="hud-stats">
+    <div class="hud-stat">
+      <div class="label">CASH</div>
+      <div class="value cash" id="stat-cash">€0</div>
+    </div>
+    <div class="hud-stat">
+      <div class="label">REPUTATION</div>
+      <div class="value rep" id="stat-rep">0</div>
+    </div>
+    <div class="hud-stat">
+      <div class="label">INSP. RISK</div>
+      <div class="value risk" id="stat-risk">0%</div>
+    </div>
+    <div class="hud-stat">
+      <div class="label">TICK</div>
+      <div class="value" id="stat-tick" style="color:var(--dim)">--</div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="main" style="padding-bottom: 118px;">
+
+  <!-- ROOMS -->
+  <div id="rooms-grid">
+    <!-- Rooms injected by JS -->
+  </div>
+
+  <!-- RADAR -->
+  <div id="radar-panel">
+    <div class="panel-title">◈ VENUE RADAR</div>
+    <canvas id="radar-canvas" width="256" height="256"></canvas>
+  </div>
+
+  <!-- NODE LIST -->
+  <div id="node-panel">
+    <div class="panel-title">◈ GUEST MATRIX</div>
+    <div id="node-list"></div>
+  </div>
+
+  <!-- OPS -->
+  <div id="ops-panel">
+    <div class="panel-title">◈ FIELD OPERATIONS</div>
+
+    <div class="ops-set" id="set1">
+      <div class="ops-set-header" onclick="toggleSet('set1')">
+        SET 1 — GUEST SATISFACTION <span id="set1-arrow">▼</span>
+      </div>
+      <div class="ops-set-body" id="set1-body">
+        <button class="op-btn" onclick="doOp('complimentary_drink')">
+          <span class="op-name">A1 · COMPLIMENTARY DRINK</span>
+          <span class="op-desc">Drop Bar Counter stress -15%</span>
+          <span class="op-cost">Cost: €80</span>
+        </button>
+        <button class="op-btn" onclick="doOp('priority_voucher')">
+          <span class="op-name">A2 · PRIORITY VOUCHER</span>
+          <span class="op-desc">Move Premium node to Reserved Seating</span>
+          <span class="op-cost">Cost: €120</span>
+        </button>
+        <button class="op-btn" onclick="doOp('shift_scheduling')">
+          <span class="op-name">B1 · SHIFT SCHEDULING</span>
+          <span class="op-desc">Recruit regular node as active staff</span>
+          <span class="op-cost">Cost: €200</span>
+        </button>
+        <button class="op-btn" onclick="doOp('reroute_traffic')">
+          <span class="op-name">C1 · REROUTE TRAFFIC</span>
+          <span class="op-desc">Redirect stressed node from congested room</span>
+          <span class="op-cost">Cost: €60</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="ops-set" id="set2">
+      <div class="ops-set-header" onclick="toggleSet('set2')">
+        SET 2 — DATA ANALYTICS <span id="set2-arrow">▼</span>
+      </div>
+      <div class="ops-set-body" id="set2-body">
+        <div>
+          <button class="op-btn" onclick="doOp('guest_survey')">
+            <span class="op-name">D1 · GUEST FEEDBACK SURVEY</span>
+            <span class="op-desc">Unlock behavioral patterns for a room</span>
+            <span class="op-cost">Cost: €150</span>
+          </button>
+          <select class="op-room-select" id="survey-room">
+            <option>Bar Counter</option>
+            <option>Lounge</option>
+            <option>Reserved Seating</option>
+            <option>Backoffice</option>
+            <option>Outdoor Patio</option>
+            <option>Foyer</option>
+          </select>
+        </div>
+        <button class="op-btn" onclick="doOp('market_audit')">
+          <span class="op-name">E1 · MARKET SURVEY AUDIT</span>
+          <span class="op-desc">Analyze competitors, optimize compliance rating</span>
+          <span class="op-cost">Cost: €300</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="ops-set" id="set3">
+      <div class="ops-set-header" onclick="toggleSet('set3')">
+        SET 3 — CAPACITY & MARKETING <span id="set3-arrow">▼</span>
+      </div>
+      <div class="ops-set-body" id="set3-body">
+        <div>
+          <button class="op-btn" onclick="doOp('targeted_campaign')">
+            <span class="op-name">F1 · TARGETED CAMPAIGN</span>
+            <span class="op-desc">Trigger localized guest influx to a room</span>
+            <span class="op-cost">Cost: €250</span>
+          </button>
+          <select class="op-room-select" id="campaign-room">
+            <option>Bar Counter</option>
+            <option>Lounge</option>
+            <option>Reserved Seating</option>
+            <option>Outdoor Patio</option>
+            <option>Foyer</option>
+          </select>
+        </div>
+        <button class="op-btn" onclick="doOp('brand_promotion')">
+          <span class="op-name">G1 · BRAND PROMOTION</span>
+          <span class="op-desc">Disrupt competitor retention, realign loyalty</span>
+          <span class="op-cost">Cost: €400</span>
+        </button>
+      </div>
+    </div>
+
+    <button class="op-btn" style="border-color:var(--accent2);margin-top:6px;" onclick="advanceTick()">
+      <span class="op-name" style="color:var(--accent2)">⟳ ADVANCE TICK</span>
+      <span class="op-desc">Simulate next venue cycle (free)</span>
+    </button>
+  </div>
+</div>
+
+<!-- LOG -->
+<div id="log-panel">
+  <div id="log-lines"></div>
+</div>
+
+<!-- LOADING -->
+<div id="loading">
+  <div class="spin"></div>
+  <p>PROCESSING...</p>
+</div>
+
+<script>
+// ─── GAME STATE ───────────────────────────────────────────────
+const ROOMS = ['Bar Counter','Lounge','Reserved Seating','Backoffice','Outdoor Patio','Foyer'];
+const FACTIONS = ['regular','premium','competitor','inspector'];
+const FACTION_COLORS = { regular:'#00e5ff', premium:'#ffd700', competitor:'#ff6b35', inspector:'#ff2255' };
+
+const FIRST_NAMES = ['Luca','Marco','Sofia','Elena','Giulia','Andrea','Matteo','Sara',
+  'Riccardo','Valentina','Alex','James','Chloe','Ryan','Isabella','Tom','Mia','Ethan',
+  'Zara','Felix','Nora','Victor','Leila','Hugo','Iris','Max','Clara','Leo','Stella','Ben'];
+const LAST_NAMES  = ['Russo','Ferrari','Esposito','Romano','Colombo','Ricci','Marino',
+  'Greco','Bruno','Lombardi','Moretti','Caruso','Costa','Gentile','Serra','Quinn','Walsh'];
+
+function rndName() {
+  return FIRST_NAMES[Math.floor(Math.random()*FIRST_NAMES.length)] + ' ' +
+         LAST_NAMES[Math.floor(Math.random()*LAST_NAMES.length)];
+}
+
+let state = {
+  cash: 5000,
+  reputation: 50,
+  inspectorRisk: 0.05,
+  tick: 0,
+  rooms: {},
+  nodes: [],
+  chatHistory: [],
+};
+
+// Init rooms
+ROOMS.forEach(r => {
+  state.rooms[r] = {
+    stress: Math.random() * 0.3,
+    occupancy: Math.floor(Math.random() * 8) + 2,
+    revenue: Math.floor(Math.random() * 150) + 50,
+  };
+});
+
+// Init 50 nodes
+for (let i = 0; i < 50; i++) {
+  const factionRoll = Math.random();
+  const faction = factionRoll < 0.5 ? 'regular' :
+                  factionRoll < 0.78 ? 'premium' :
+                  factionRoll < 0.92 ? 'competitor' : 'inspector';
+  state.nodes.push({
+    id: 'N' + String(i+1).padStart(3,'0'),
+    name: rndName(),
+    faction,
+    location: ROOMS[Math.floor(Math.random()*ROOMS.length)],
+    stress: Math.random() * 0.4,
+    loyalty: Math.floor(Math.random() * 3),
+  });
+}
+
+// ─── RENDER ───────────────────────────────────────────────────
+function render() {
+  renderRooms();
+  renderNodes();
+  renderRadar();
+  renderHUD();
+}
+
+function renderHUD() {
+  document.getElementById('stat-cash').textContent = '€' + state.cash.toLocaleString();
+  document.getElementById('stat-rep').textContent  = state.reputation;
+  document.getElementById('stat-risk').textContent = Math.round(state.inspectorRisk * 100) + '%';
+  document.getElementById('stat-tick').textContent = String(state.tick).padStart(4,'0');
+}
+
+function renderRooms() {
+  const grid = document.getElementById('rooms-grid');
+  grid.innerHTML = '';
+
+  ROOMS.forEach((name, idx) => {
+    const r = state.rooms[name];
+    const nodesHere = state.nodes.filter(n => n.location === name);
+    const stressPct = Math.round(r.stress * 100);
+    const occPct    = Math.min(100, Math.round((r.occupancy / 20) * 100));
+    const isAlert   = r.stress > 0.7;
+    const isBusy    = r.occupancy > 12;
+
+    const card = document.createElement('div');
+    card.className = 'room-card' + (isAlert ? ' alert' : isBusy ? ' busy' : '');
+    card.innerHTML = `
+      <div class="room-id">R${idx+1}</div>
+      <div class="room-name">${name.toUpperCase()}</div>
+      <div class="bar-row">
+        <span class="bar-label">STRESS</span>
+        <div class="bar-track"><div class="bar-fill stress" style="width:${stressPct}%"></div></div>
+        <span class="bar-val">${stressPct}%</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">OCCUPANCY</span>
+        <div class="bar-track"><div class="bar-fill occ" style="width:${occPct}%"></div></div>
+        <span class="bar-val">${r.occupancy}</span>
+      </div>
+      <div class="room-revenue">€${r.revenue} <span>/ tick</span></div>
+      <div class="node-dots">
+        ${nodesHere.slice(0,20).map(n =>
+          `<div class="ndot ${n.faction}" title="${n.name}"></div>`
+        ).join('')}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function renderNodes() {
+  const list = document.getElementById('node-list');
+  const sorted = [...state.nodes].sort((a,b) => b.stress - a.stress).slice(0,30);
+  list.innerHTML = sorted.map(n => {
+    const sc = n.stress > 0.7 ? 'high' : n.stress > 0.4 ? 'mid' : 'low';
+    const loc = n.location.length > 10 ? n.location.slice(0,10)+'…' : n.location;
+    return `<div class="node-row">
+      <div class="nfaction" style="background:${FACTION_COLORS[n.faction]}"></div>
+      <span class="nname">${n.name}</span>
+      <span class="nloc">${loc}</span>
+      <span class="nstress ${sc}">${Math.round(n.stress*100)}%</span>
+    </div>`;
+  }).join('');
+}
+
+function renderRadar() {
+  const canvas = document.getElementById('radar-canvas');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const cx = W/2, cy = H/2, R = W/2 - 10;
+
+  ctx.clearRect(0,0,W,H);
+
+  // Background
+  ctx.fillStyle = '#050a0e';
+  ctx.fillRect(0,0,W,H);
+
+  // Grid rings
+  [0.3,0.6,1.0].forEach(f => {
+    ctx.beginPath();
+    ctx.arc(cx,cy,R*f,0,Math.PI*2);
+    ctx.strokeStyle = 'rgba(0,229,255,0.12)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // Cross-hairs
+  ctx.strokeStyle = 'rgba(0,229,255,0.08)';
+  ctx.beginPath(); ctx.moveTo(cx,cy-R); ctx.lineTo(cx,cy+R); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx-R,cy); ctx.lineTo(cx+R,cy); ctx.stroke();
+
+  // Sweep line
+  const angle = (Date.now() / 2000 % 1) * Math.PI * 2;
+  const grad = ctx.createConicalGradient ? null : null;
+  ctx.beginPath();
+  ctx.moveTo(cx,cy);
+  ctx.arc(cx,cy,R, angle - 1.2, angle);
+  ctx.fillStyle = 'rgba(0,229,255,0.08)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(cx,cy);
+  ctx.lineTo(cx + Math.cos(angle)*R, cy + Math.sin(angle)*R);
+  ctx.strokeStyle = 'rgba(0,229,255,0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Nodes as dots
+  state.nodes.forEach((n, i) => {
+    const roomIdx = ROOMS.indexOf(n.location);
+    const baseAngle = (roomIdx / ROOMS.length) * Math.PI * 2;
+    const spread    = (i % 8) * 0.15;
+    const dist      = (0.3 + (i % 5) * 0.13) * R;
+    const a = baseAngle + spread - 0.3;
+    const x = cx + Math.cos(a) * dist;
+    const y = cy + Math.sin(a) * dist;
+
+    ctx.beginPath();
+    ctx.arc(x,y,2.5,0,Math.PI*2);
+    ctx.fillStyle = FACTION_COLORS[n.faction];
+    ctx.globalAlpha = n.stress > 0.7 ? 1.0 : 0.6;
+    ctx.fill();
+    ctx.globalAlpha = 1.0;
+  });
+
+  // Room labels
+  ctx.font = '8px Share Tech Mono';
+  ctx.fillStyle = 'rgba(0,229,255,0.5)';
+  ctx.textAlign = 'center';
+  ROOMS.forEach((name, i) => {
+    const a = (i / ROOMS.length) * Math.PI * 2 - Math.PI/2;
+    const x = cx + Math.cos(a) * (R - 6);
+    const y = cy + Math.sin(a) * (R - 6);
+    const short = name.split(' ').map(w=>w[0]).join('');
+    ctx.fillText(short, x, y);
+  });
+
+  requestAnimationFrame(renderRadar);
+}
+
+// ─── LOGGING ─────────────────────────────────────────────────
+function log(msg, type = 'info') {
+  const el = document.getElementById('log-lines');
+  const ts = String(state.tick).padStart(4,'0');
+  const line = document.createElement('div');
+  line.className = 'log-line ' + type;
+  line.textContent = `[T${ts}] ${msg}`;
+  el.prepend(line);
+  while (el.children.length > 80) el.removeChild(el.lastChild);
+}
+
+// ─── ACCORDION ───────────────────────────────────────────────
+function toggleSet(id) {
+  const body  = document.getElementById(id+'-body');
+  const arrow = document.getElementById(id+'-arrow');
+  body.classList.toggle('collapsed');
+  arrow.textContent = body.classList.contains('collapsed') ? '▶' : '▼';
+}
+
+// ─── API CALL ─────────────────────────────────────────────────
+async function callEngine(userMessage) {
+  document.getElementById('loading').classList.add('active');
+
+  state.chatHistory.push({ role: 'user', content: userMessage });
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages:  state.chatHistory,
+        gameState: {
+          cash:         state.cash,
+          reputation:   state.reputation,
+          inspectorRisk:state.inspectorRisk,
+          tick:         state.tick,
+          rooms:        state.rooms,
+          nodes:        state.nodes.map(n=>({id:n.id,name:n.name,faction:n.faction,location:n.location,stress:n.stress,loyalty:n.loyalty})),
+        }
+      }),
+    });
+
+    const data = await res.json();
+
+    // Apply updates
+    if (data.roomUpdates) {
+      Object.entries(data.roomUpdates).forEach(([room, vals]) => {
+        if (state.rooms[room]) {
+          if (vals.stress    !== undefined) state.rooms[room].stress    = Math.max(0,Math.min(1,vals.stress));
+          if (vals.occupancy !== undefined) state.rooms[room].occupancy = Math.max(0,vals.occupancy);
+          if (vals.revenue   !== undefined) state.rooms[room].revenue   = Math.max(0,vals.revenue);
+        }
+      });
+    }
+
+    if (data.nodeMovements) {
+      data.nodeMovements.forEach(mv => {
+        const node = state.nodes.find(n => n.id === mv.id || n.name === mv.name);
+        if (node) {
+          if (mv.to)      node.location = mv.to;
+          if (mv.stress !== undefined) node.stress  = Math.max(0,Math.min(1,mv.stress));
+          if (mv.loyalty !== undefined) node.loyalty = mv.loyalty;
+        }
+      });
+    }
+
+    if (data.cashDelta)       state.cash        = Math.max(0, state.cash + data.cashDelta);
+    if (data.reputationDelta) state.reputation  = Math.max(0, Math.min(100, state.reputation + data.reputationDelta));
+    if (data.inspectorRisk !== undefined) state.inspectorRisk = Math.max(0, Math.min(1, data.inspectorRisk));
+
+    state.tick++;
+
+    // Log events
+    if (data.log)    log('⬡ ' + data.log, 'event');
+    if (data.events) data.events.forEach(e => log('» ' + e, 'info'));
+    if (data.alerts) data.alerts.forEach(a => log('⚠ ' + a, 'alert'));
+
+    // Save assistant reply
+    const assistantText = data.log || JSON.stringify(data);
+    state.chatHistory.push({ role: 'assistant', content: assistantText });
+
+    render();
+
+  } catch (err) {
+    log('[ENGINE ERROR] ' + err.message, 'alert');
+  } finally {
+    document.getElementById('loading').classList.remove('active');
+  }
+}
+
+// ─── OPERATIONS ──────────────────────────────────────────────
+function doOp(op) {
+  const opMap = {
+    complimentary_drink: { msg: 'EXECUTE FIELD OP: Complimentary Drink at Bar Counter. Reduce stress, increase brand loyalty.',             cost: 80 },
+    priority_voucher:    { msg: 'EXECUTE FIELD OP: Priority Voucher issued to Premium node. Reroute to Reserved Seating.',                  cost: 120 },
+    shift_scheduling:    { msg: 'EXECUTE FIELD OP: Shift Scheduling initiated. Recruit highest-loyalty regular node as active staff.',      cost: 200 },
+    reroute_traffic:     { msg: 'EXECUTE FIELD OP: Reroute Traffic. Identify most congested room, redirect high-stress node.',              cost: 60 },
+    guest_survey:        { msg: `EXECUTE FIELD OP: Guest Feedback Survey on [${document.getElementById('survey-room')?.value || 'Bar Counter'}]. Extract behavioral data.`, cost: 150 },
+    market_audit:        { msg: 'EXECUTE FIELD OP: Market Survey Audit. Analyze competitor strategies, optimize compliance index.',         cost: 300 },
+    targeted_campaign:   { msg: `EXECUTE FIELD OP: Targeted Marketing Campaign targeting [${document.getElementById('campaign-room')?.value || 'Lounge'}]. Drive influx.`, cost: 250 },
+    brand_promotion:     { msg: 'EXECUTE FIELD OP: Brand Promotion launched. Disrupt competitor promoter nodes, realign loyalty matrix.',   cost: 400 },
+  };
+  const o = opMap[op];
+  if (!o) return;
+  if (state.cash < o.cost) { log(`⚠ INSUFFICIENT FUNDS for ${op.toUpperCase()} — need €${o.cost}`, 'alert'); return; }
+  state.cash -= o.cost;
+  log(`▶ ${op.toUpperCase()} dispatched (cost €${o.cost})`, 'success');
+  callEngine(o.msg);
+}
+
+function advanceTick() {
+  callEngine('ADVANCE VENUE TICK. Simulate natural guest flow, stress drift, node movement, revenue accumulation, and any random systemic events for this cycle.');
+}
+
+// ─── INIT ─────────────────────────────────────────────────────
+log('CLUB // SWARM CORE v1.0 — SYSTEMS ONLINE', 'event');
+log('50 nodes initialized across 6 venue zones', 'info');
+log('Awaiting manager directives...', 'info');
+render();
+
+// Initialize simulation
+callEngine('INITIALIZE SIMULATION. Generate the opening state: populate the venue with 50 guests across 6 rooms, set initial conditions for a busy Friday night, and provide the first venue status report.');
+</script>
+</body>
+</html>
